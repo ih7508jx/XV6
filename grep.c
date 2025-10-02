@@ -1,107 +1,96 @@
-// Simple grep.  Only supports ^ . * $ operators.
-
 #include "types.h"
 #include "stat.h"
 #include "user.h"
 
-char buf[1024];
-int match(char*, char*);
+#define MAX_LINE 128
 
-void
-grep(char *pattern, int fd)
-{
-  int n, m;
-  char *p, *q;
+int ignore=0, linenum_flag=0, invert=0;
 
-  m = 0;
-  while((n = read(fd, buf+m, sizeof(buf)-m-1)) > 0){
-    m += n;
-    buf[m] = '\0';
-    p = buf;
-    while((q = strchr(p, '\n')) != 0){
-      *q = 0;
-      if(match(pattern, p)){
-        *q = '\n';
-        write(1, p, q+1 - p);
-      }
-      p = q+1;
+// simple lowercase conversion for -i
+void strlower(char *s){
+    for(;*s;s++){
+        if(*s>='A' && *s<='Z') *s = *s - 'A' + 'a';
     }
-    if(p == buf)
-      m = 0;
-    if(m > 0){
-      m -= p - buf;
-      memmove(buf, p, m);
-    }
-  }
 }
 
-int
-main(int argc, char *argv[])
-{
-  int fd, i;
-  char *pattern;
+// simple string search function (replacement for strstr)
+char* mystrstr(char *haystack, char *needle) {
+    int hlen = strlen(haystack);
+    int nlen = strlen(needle);
+    if (nlen == 0) return haystack;
+    
+    for (int i = 0; i <= hlen - nlen; i++) {
+        int j;
+        for (j = 0; j < nlen; j++) {
+            if (haystack[i + j] != needle[j]) break;
+        }
+        if (j == nlen) return &haystack[i];
+    }
+    return 0;
+}
 
-  if(argc <= 1){
-    printf(2, "usage: grep pattern [file ...]\n");
+int match_line(char *line, char *pattern){
+    char lbuf[MAX_LINE], pbuf[MAX_LINE];
+    strcpy(lbuf, line);
+    strcpy(pbuf, pattern);
+    if(ignore){
+        strlower(lbuf);
+        strlower(pbuf);
+    }
+    return mystrstr(lbuf, pbuf) != 0;
+}
+
+int main(int argc, char *argv[]){
+    int argi = 1;
+    for(; argi < argc && argv[argi][0]=='-'; argi++){
+        char *f = argv[argi]+1;
+        while(*f){
+            if(*f=='i') ignore=1;
+            else if(*f=='n') linenum_flag=1;
+            else if(*f=='v') invert=1;
+            f++;
+        }
+    }
+
+    if(argi >= argc){
+        printf(2, "Usage: grep [-i] [-n] [-v] pattern [file]\n");
+        exit();
+    }
+
+    char *pattern = argv[argi++];
+    int fd;
+    if(argi < argc){
+        fd = open(argv[argi], 0);
+        if(fd < 0){
+            printf(2, "grep: cannot open %s\n", argv[argi]);
+            exit();
+        }
+    } else fd = 0;
+
+    char buf[MAX_LINE], line[MAX_LINE];
+    int n, pos=0, lineno=1;
+    while((n = read(fd, buf, sizeof(buf))) > 0){
+        for(int i=0;i<n;i++){
+            if(buf[i]=='\n' || pos>=MAX_LINE-1){
+                line[pos]=0;
+                int matched = match_line(line, pattern);
+                if((matched && !invert) || (!matched && invert)){
+                    if(linenum_flag) printf(1, "%d:", lineno);
+                    printf(1, "%s\n", line);
+                }
+                pos=0;
+                lineno++;
+            } else line[pos++] = buf[i];
+        }
+    }
+    if(pos>0){
+        line[pos]=0;
+        int matched = match_line(line, pattern);
+        if((matched && !invert) || (!matched && invert)){
+            if(linenum_flag) printf(1, "%d:", lineno);
+            printf(1, "%s\n", line);
+        }
+    }
+    if(fd!=0) close(fd);
     exit();
-  }
-  pattern = argv[1];
-
-  if(argc <= 2){
-    grep(pattern, 0);
-    exit();
-  }
-
-  for(i = 2; i < argc; i++){
-    if((fd = open(argv[i], 0)) < 0){
-      printf(1, "grep: cannot open %s\n", argv[i]);
-      exit();
-    }
-    grep(pattern, fd);
-    close(fd);
-  }
-  exit();
 }
-
-// Regexp matcher from Kernighan & Pike,
-// The Practice of Programming, Chapter 9.
-
-int matchhere(char*, char*);
-int matchstar(int, char*, char*);
-
-int
-match(char *re, char *text)
-{
-  if(re[0] == '^')
-    return matchhere(re+1, text);
-  do{  // must look at empty string
-    if(matchhere(re, text))
-      return 1;
-  }while(*text++ != '\0');
-  return 0;
-}
-
-// matchhere: search for re at beginning of text
-int matchhere(char *re, char *text)
-{
-  if(re[0] == '\0')
-    return 1;
-  if(re[1] == '*')
-    return matchstar(re[0], re+2, text);
-  if(re[0] == '$' && re[1] == '\0')
-    return *text == '\0';
-  if(*text!='\0' && (re[0]=='.' || re[0]==*text))
-    return matchhere(re+1, text+1);
-  return 0;
-}
-
-// matchstar: search for c*re at beginning of text
-int matchstar(int c, char *re, char *text)
-{
-  do{  // a * matches zero or more instances
-    if(matchhere(re, text))
-      return 1;
-  }while(*text!='\0' && (*text++==c || c=='.'));
-  return 0;
-}
-

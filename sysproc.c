@@ -37,6 +37,13 @@ sys_kill(void)
 }
 
 int
+sys_hello(void)
+{
+    hello();
+    return 0;      
+}
+
+int
 sys_getpid(void)
 {
   return myproc()->pid;
@@ -88,4 +95,24 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+int
+sys_ticks_running(void)
+{
+    int pid;
+    if(argint(0, &pid) < 0)
+        return -1;
+    
+   return ticks_running(pid);
+}
+
+int
+sys_sjf_job_length(void)
+{
+    int pid;
+    if(argint(0, &pid) < 0)
+        return -1;
+
+   return sjf_job_length(pid);
 }

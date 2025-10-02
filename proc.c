@@ -7,6 +7,20 @@
 #include "proc.h"
 #include "spinlock.h"
 
+unsigned long randstate = 1;
+unsigned int
+rand(int min, int max)
+{
+  if(max==min){
+    return max;
+  }
+  if(max<min){
+    return 0;
+  }
+  randstate = randstate * 1664525 + 1013904223;
+  return randstate % (max - min) + min;
+}
+
 struct {
   struct spinlock lock;
   struct proc proc[NPROC];
@@ -86,6 +100,8 @@ allocproc(void)
   return 0;
 
 found:
+  p->predicted_len = rand(0,20); // random predicted length between 0 and 20
+  p->ticks_run = 0;
   p->state = EMBRYO;
   p->pid = nextpid++;
 
@@ -113,6 +129,10 @@ found:
   p->context->eip = (uint)forkret;
 
   return p;
+}
+
+void hello(){
+  cprintf("Hello from Kernel Mode!\n");
 }
 
 //PAGEBREAK: 32
@@ -325,12 +345,48 @@ scheduler(void)
   struct proc *p;
   struct cpu *c = mycpu();
   c->proc = 0;
-  
+
+  int scheduler_choice = 0;
+  #ifdef SCHEDULER_SJF
+      scheduler_choice = 1;
+  #endif
+      
+    
   for(;;){
     // Enable interrupts on this processor.
     sti();
 
-    // Loop over process table looking for process to run.
+    if(scheduler_choice == 1){
+      // SJF Scheduler
+      // Loop over process table looking for process to run.
+    acquire(&ptable.lock);
+    struct proc *shortest = 0;
+
+        // Find the RUNNABLE process with the smallest predicted_len
+        for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+            if(p->state == RUNNABLE){
+                if(!shortest || p->predicted_len < shortest->predicted_len)
+                    shortest = p;
+            }
+        }
+             if(shortest){
+            // Switch to chosen process
+            c->proc = shortest;
+            switchuvm(shortest);
+            shortest->state = RUNNING;
+            shortest->ticks_run++;
+
+            swtch(&(c->scheduler), shortest->context);
+            shortest = 0;
+            switchkvm();
+
+            c->proc = 0;
+        }
+
+    
+    release(&ptable.lock);}
+else{
+  // Loop over process table looking for process to run.
     acquire(&ptable.lock);
     for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
       if(p->state != RUNNABLE)
@@ -342,6 +398,7 @@ scheduler(void)
       c->proc = p;
       switchuvm(p);
       p->state = RUNNING;
+      p->ticks_run++;
 
       swtch(&(c->scheduler), p->context);
       switchkvm();
@@ -349,12 +406,46 @@ scheduler(void)
       // Process is done running for now.
       // It should have changed its p->state before coming back.
       c->proc = 0;
+   
     }
     release(&ptable.lock);
-
+}
   }
 }
 
+int
+ticks_running( int pid)
+{
+    
+    struct proc *p;
+    acquire(&ptable.lock);
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+        if(p->pid == pid){
+            int ticks = p->ticks_run;
+            release(&ptable.lock);
+            return ticks;
+        }
+    }
+    release(&ptable.lock);
+    return -1;  // PID not found
+}
+
+int
+sjf_job_length( int pid)
+{
+    
+    struct proc *p;
+    acquire(&ptable.lock);
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+        if(p->pid == pid){
+            int length_job = p->predicted_len;
+            release(&ptable.lock);
+            return length_job;
+        }
+    }
+    release(&ptable.lock);
+    return -1;  // PID not found
+}
 // Enter scheduler.  Must hold only ptable.lock
 // and have changed proc->state. Saves and restores
 // intena because intena is a property of this

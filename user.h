@@ -23,6 +23,7 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+void hello(void);
 
 // ulib.c
 int stat(const char*, struct stat*);
@@ -37,3 +38,9 @@ void* memset(void*, int, uint);
 void* malloc(uint);
 void free(void*);
 int atoi(const char*);
+int ticks_running(int pid);
+int sjf_job_length(int pid);
+
+
+
+

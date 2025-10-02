@@ -90,6 +90,12 @@ ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]nopie'),)
 CFLAGS += -fno-pie -nopie
 endif
 
+ifneq ($(SCHEDULER),)
+    CFLAGS += -DSCHEDULER_$(SCHEDULER)
+else
+	CFLAGS += -DSCHEDULER_DEFAULT
+endif
+
 xv6.img: bootblock kernel
 	dd if=/dev/zero of=xv6.img count=10000
 	dd if=bootblock of=xv6.img conv=notrunc
@@ -181,6 +187,11 @@ UPROGS=\
 	_usertests\
 	_wc\
 	_zombie\
+	_hello\
+	_sleep\
+	_sort\
+	_ticks_test\
+	_sjf_test\
 
 fs.img: mkfs README $(UPROGS)
 	./mkfs fs.img README $(UPROGS)

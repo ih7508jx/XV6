@@ -103,6 +103,9 @@ extern int sys_unlink(void);
 extern int sys_wait(void);
 extern int sys_write(void);
 extern int sys_uptime(void);
+extern int sys_hello(void);
+extern int sys_ticks_running(void);
+extern int sys_sjf_job_length(void);
 
 static int (*syscalls[])(void) = {
 [SYS_fork]    sys_fork,
@@ -126,6 +129,9 @@ static int (*syscalls[])(void) = {
 [SYS_link]    sys_link,
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
+[SYS_hello]   sys_hello,
+[SYS_ticks_running] sys_ticks_running,
+[SYS_sjf_job_length] sys_sjf_job_length,
 };
 
 void
@@ -143,3 +149,5 @@ syscall(void)
     curproc->tf->eax = -1;
   }
 }
+
+
